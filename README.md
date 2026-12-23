@@ -230,6 +230,9 @@ VLC is not running.
 
 Because [The Lounge](https://thelounge.chat/) runs on a server rather than on your desktop or phone, a server plugin cannot read local media players directly. The `thelounge/` directory provides a **multi-device The Lounge plugin** paired with lightweight bridges for **Linux, Windows, Android, and iOS**:
 
+> [!IMPORTANT]
+> **Running bridges on more than one machine? Because The Lounge runs on your server rather than locally in your browser, it cannot tell which computer or phone you typed `/np` from. If two or more devices are actively `Playing` at the same time, `/np` cannot know which one you are sitting at and will pick whichever device wins the ranking / reported most recently. Pause playback on the other device, or target a specific machine with `/np <device>` (for example `/np linux-aio` or `/np linux-ser`). Run `/np list` to see every device currently reporting.**
+
 - `thelounge/thelounge-plugin-mpris-np/`: The Lounge v4 plugin (`/np`, `/winamp`, `/np plain`, `/np preview`, `/np list`, `/np help`) with the exact same mIRC colors, progress bar, and live position interpolation as `now_playing.py`.
 - Stores snapshots **per device** (`device` key), so your Linux desktops, Windows PC, Android phone, and iPhone can all report simultaneously without overwriting each other.
 - `/np` automatically picks whichever fresh device has an active `Playing` track (`Playing` > `Paused` > `Stopped`, then Winamp > dedicated players > browsers, then most recently updated).
