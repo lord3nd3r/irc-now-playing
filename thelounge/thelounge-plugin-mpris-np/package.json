@@ -1,0 +1,15 @@
+{
+  "name": "thelounge-plugin-mpris-np",
+  "version": "1.0.0",
+  "description": "Multi-device /np and /winamp now-playing plugin for The Lounge (Linux MPRIS2, Windows GSMTC, Android, iOS)",
+  "main": "index.js",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "test": "node --test test/np.test.js"
+  },
+  "thelounge": {
+    "name": "now-playing",
+    "type": "plugin",
+    "supports": "^4.0.0"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "token": "REPLACE_WITH_64_HEX_CHAR_SECRET_TOKEN",
+  "host": "127.0.0.1",
+  "port": 19876,
+  "staleSeconds": 120
+}

@@ -1,6 +1,6 @@
 # mpris-now-playing
 
-A zero-dependency Python 3 **"Now Playing"** (`/np`) plugin for **[NUchat](https://github.com/lord3nd3r/NUchat)** and **[HexChat](https://github.com/hexchat/hexchat)** on Linux.
+A zero-dependency **"Now Playing"** (`/np`) plugin for **[NUchat](https://github.com/lord3nd3r/NUchat)** and **[HexChat](https://github.com/hexchat/hexchat)** (Linux MPRIS2 & Windows 10/11 GSMTC), plus a multi-device **[The Lounge](https://thelounge.chat/)** plugin with bridges for Linux, Windows, Android, and iOS.
 
 It reads what your media player is playing from the standard **MPRIS2** D-Bus interface (`org.mpris.MediaPlayer2.*`) that almost every Linux audio and video player exposes, and posts a tidy, mIRC-colored line with a progress bar to the channel or query you are in:
 
@@ -189,7 +189,7 @@ now_playing loaded: /np shares what your media player is playing
 
 ## Requirements
 
-- **Linux** with a running **D-Bus session bus** (any normal desktop session).
+- **Linux** with a running **D-Bus session bus** (any normal desktop session), **or Windows 10/11** (uses built-in `powershell.exe` and Windows GSMTC with zero pip packages).
 - **Python 3**, as provided by NUchat's or HexChat's Python plugin.
 - **Any one** of the following D-Bus clients (the plugin tries them in this order):
   1. `dbus-python` (the `python3-dbus` package)
@@ -226,12 +226,54 @@ VLC is not running.
 
 ---
 
+## The Lounge (Multi-Device Plugin + Bridges)
+
+Because [The Lounge](https://thelounge.chat/) runs on a server rather than on your desktop or phone, a server plugin cannot read local media players directly. The `thelounge/` directory provides a **multi-device The Lounge plugin** paired with lightweight bridges for **Linux, Windows, Android, and iOS**:
+
+- `thelounge/thelounge-plugin-mpris-np/`: The Lounge v4 plugin (`/np`, `/winamp`, `/np plain`, `/np preview`, `/np list`, `/np help`) with the exact same mIRC colors, progress bar, and live position interpolation as `now_playing.py`.
+- Stores snapshots **per device** (`device` key), so your Linux desktops, Windows PC, Android phone, and iPhone can all report simultaneously without overwriting each other.
+- `/np` automatically picks whichever fresh device has an active `Playing` track (`Playing` > `Paused` > `Stopped`, then Winamp > dedicated players > browsers, then most recently updated).
+- `/np <filter>` matches either a player name **or** a device name (for example `/np android`, `/np linux-ser`, `/np windows`, `/np spotify`). `/np list` shows device labels when multiple devices are reporting.
+
+### 1. Server setup (The Lounge + reverse proxy)
+
+1. Copy `thelounge/thelounge-plugin-mpris-np` into `<THELOUNGE_HOME>/packages/node_modules/thelounge-plugin-mpris-np` and add `"thelounge-plugin-mpris-np": "1.0.0"` under `dependencies` in `<THELOUNGE_HOME>/packages/package.json`.
+2. Create `<THELOUNGE_HOME>/mpris-np.json` (mode `600`, owned by the Lounge service user) based on `thelounge/mpris-np.server.example.json`, with a strong random 32-byte hex token (`openssl rand -hex 32`). The plugin listens strictly on `127.0.0.1:19876`.
+3. Proxy `/_np/update` in your nginx vhost for The Lounge:
+   ```nginx
+   location = /_np/update {
+       proxy_pass http://127.0.0.1:19876/update;
+       proxy_set_header Host $host;
+       proxy_set_header X-Real-IP $remote_addr;
+       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+       proxy_set_header X-Forwarded-Proto $scheme;
+       client_max_body_size 64k;
+   }
+   ```
+4. Reload nginx and restart The Lounge. Verify with `curl -s http://127.0.0.1:19876/health`.
+
+### 2. Platform bridges
+
+All bridges send `POST https://your-lounge-host/_np/update` with `Authorization: Bearer <TOKEN>`.
+
+- **Linux (`thelounge/mpris_np_bridge.py` + `thelounge/mpris-np-bridge.service`):**
+  Zero-dependency Python 3 daemon that polls MPRIS2 every 3 seconds, pushes immediately on track/status/seek change, and sends heartbeats. Create `~/.config/mpris-np/config.json` (mode `600`, see `thelounge/config.example.json`), copy `mpris-np-bridge.service` to `~/.config/systemd/user/`, and run `systemctl --user enable --now mpris-np-bridge.service`.
+- **Windows (`thelounge/windows_np_bridge.ps1`):**
+  Zero-dependency PowerShell script using Windows 10/11 built-in WinRT GSMTC (`GlobalSystemMediaTransportControlsSessionManager`). Create `%APPDATA%\mpris-np\config.json` and run directly or via Task Scheduler at logon with `-WindowStyle Hidden`.
+- **Android (`thelounge/android/`):**
+  Includes both zero-code **Tasker** / **MacroDroid** HTTP POST setup (`thelounge/android/README.md`) and a **Termux** script (`thelounge/android/android_np_bridge.sh`).
+- **iOS (`thelounge/ios/README.md`):**
+  Step-by-step **Apple Shortcuts** setup ("Get Current Song" -> "Get Contents of URL") with Back Tap / Action Button / Siri / Automation triggers and a note on iOS background execution limits.
+
+---
+
 ## Running Tests
 
 The test suite uses only the Python standard library (`unittest`) and does not need a D-Bus session or a media player:
 
 ```bash
 python3 -m unittest discover -s tests -v
+node --test thelounge/thelounge-plugin-mpris-np/test/np.test.js
 ```
 
 It covers output formatting (colored and plain), the progress bar, time formatting, metadata sanitizing, player labels, selection priority, player matching, D-Bus output parsing, and the `/np` and `/winamp` commands through a fake `hexchat` module. It also checks that the script only uses standard HexChat API calls. The same tests run on GitHub Actions for every push and pull request.

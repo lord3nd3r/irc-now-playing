@@ -1,0 +1,8 @@
+{
+  "url": "https://lounge.example.com/_np/update",
+  "token": "REPLACE_WITH_64_HEX_CHAR_SECRET_TOKEN",
+  "device": "linux-desktop",
+  "poll_interval": 3,
+  "heartbeat_interval": 15,
+  "idle_heartbeat_interval": 30
+}

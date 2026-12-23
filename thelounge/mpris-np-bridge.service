@@ -1,0 +1,12 @@
+[Unit]
+Description=MPRIS2 Now Playing Bridge for The Lounge
+After=graphical-session.target dbus.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/mpris-now-playing/thelounge/mpris_np_bridge.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

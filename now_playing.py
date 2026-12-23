@@ -10,8 +10,8 @@ mpv, browsers and other players. /winamp targets Winamp for Linux.
   /np preview [plain]  show the line locally only (same as /np status)
   /np help             show this help locally
 
-Linux only. Uses dbus-python or PyGObject if present, otherwise the busctl or
-gdbus command line tools. No pip packages needed.
+Linux (MPRIS2 over D-Bus) and Windows 10/11 (GSMTC via built-in PowerShell).
+No pip packages needed.
 """
 
 import json
@@ -19,6 +19,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import unicodedata
 from urllib.parse import unquote, urlsplit
 
@@ -28,7 +29,7 @@ except ImportError:  # allows importing the module for unit tests
     hexchat = None
 
 __module_name__ = "now_playing"
-__module_version__ = "2.0"
+__module_version__ = "2.1"
 __module_description__ = "Share what your media player is playing with /np"
 
 MPRIS_PREFIX = "org.mpris.MediaPlayer2."
@@ -430,7 +431,7 @@ def list_players():
 
 # ---------------------------------------------------------------- players
 
-BROWSERS = ("firefox", "chromium", "chrome", "brave", "vivaldi", "edge",
+BROWSERS = ("firefox", "chromium", "chrome", "brave", "vivaldi", "edge", "msedge",
             "microsoft-edge", "opera", "zen", "librewolf", "epiphany",
             "plasma-browser-integration", "plasma_browser_integration",
             "falkon", "thorium", "waterfox")
@@ -469,20 +470,28 @@ def base_name(bus_name):
 
 def is_winamp(bus_name):
     b = base_name(bus_name)
+    if b.startswith("win."):
+        b = b[4:]
     return b == "winamp" or b.startswith("winamp.") or b.startswith("winamp-")
 
 
 def is_browser(bus_name):
     b = base_name(bus_name)
+    if b.startswith("win."):
+        b = b[4:]
     return any(b == x or b.startswith(x + ".") or b.startswith(x + "-")
                for x in BROWSERS)
 
 
 def player_label(bus_name, identity=None):
     if is_winamp(bus_name):
+        if str(bus_name).startswith("win."):
+            return "Winamp"
         return "Winamp-Linux"
     ident = clean_text(identity) if isinstance(identity, str) else ""
     base = base_name(bus_name)
+    if base.startswith("win."):
+        base = base[4:]
     if ident and ident.lower() not in ("mozilla firefox",):
         return ident
     if base in PRETTY:
@@ -490,6 +499,140 @@ def player_label(bus_name, identity=None):
     if ident:
         return ident
     return base[:1].upper() + base[1:] if base else bus_suffix(bus_name)
+
+
+# ---------------------------------------------------------------- Windows GSMTC
+
+_WIN_APP_PATTERNS = (
+    ("winamp", "win.winamp", "Winamp"),
+    ("spotify", "win.spotify", "Spotify"),
+    ("vlc", "win.vlc", "VLC"),
+    ("musicbee", "win.musicbee", "MusicBee"),
+    ("foobar2000", "win.foobar2000", "foobar2000"),
+    ("applemusic", "win.apple-music", "Apple Music"),
+    ("apple.music", "win.apple-music", "Apple Music"),
+    ("zunemusic", "win.windows-media-player", "Windows Media Player"),
+    ("mediaplayer", "win.windows-media-player", "Windows Media Player"),
+    ("firefox", "win.firefox", "Firefox"),
+    ("msedge", "win.msedge", "Edge"),
+    ("edge", "win.edge", "Edge"),
+    ("chrome", "win.chrome", "Chrome"),
+    ("brave", "win.brave", "Brave"),
+    ("vivaldi", "win.vivaldi", "Vivaldi"),
+    ("opera", "win.opera", "Opera"),
+    ("tidal", "win.tidal", "TIDAL"),
+    ("mpv", "win.mpv", "mpv"),
+    ("aimp", "win.aimp", "AIMP"),
+    ("itunes", "win.itunes", "iTunes"),
+    ("cider", "win.cider", "Cider"),
+    ("youtube music", "win.youtube-music", "YouTube Music"),
+)
+
+_WINDOWS_GSMTC_PS = (
+    "$ErrorActionPreference='SilentlyContinue';"
+    "Add-Type -AssemblyName System.Runtime.WindowsRuntime;"
+    "$null=[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime];"
+    "$asTask=([System.WindowsRuntimeSystemExtensions].GetMethods()|Where-Object{$_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'})[0];"
+    "function Aw($t,$r){$n=$asTask.MakeGenericMethod($r).Invoke($null,@($t));$n.Wait(1500)|Out-Null;$n.Result};"
+    "$m=Aw ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]);"
+    "$out=@();"
+    "if($m){foreach($s in $m.GetSessions()){"
+    "$pb=$s.GetPlaybackInfo();"
+    "$md=Aw ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]);"
+    "$tl=$s.GetTimelineProperties();"
+    "$pos=$null;$len=$null;"
+    "if($tl){$lt=$tl.EndTime.Ticks-$tl.StartTime.Ticks;if($lt -gt 0){$len=[int64]($lt/10)};"
+    "$pt=$tl.Position.Ticks-$tl.StartTime.Ticks;if($pt -ge 0){$pos=[int64]($pt/10)}};"
+    "$out+=[ordered]@{app_id=[string]$s.SourceAppUserModelId;status=[string]$pb.PlaybackStatus;"
+    "title=if($md -and $md.Title){[string]$md.Title}else{''};"
+    "artist=if($md -and $md.Artist){[string]$md.Artist}else{''};"
+    "album=if($md -and $md.AlbumTitle){[string]$md.AlbumTitle}else{''};"
+    "position_us=$pos;length_us=$len}}};"
+    "ConvertTo-Json -InputObject @($out) -Compress"
+)
+
+
+def windows_app_info(app_id):
+    raw = clean_text(app_id)
+    low = raw.lower()
+    for pat, bname, label in _WIN_APP_PATTERNS:
+        if pat in low:
+            return bname, label
+    seg = re.split(r"[\\/!]", raw)[-1] if raw else ""
+    if seg.lower().endswith(".exe"):
+        seg = seg[:-4]
+    seg = clean_text(seg) or "Windows Media"
+    slug = re.sub(r"[^a-z0-9._-]+", "-", seg.lower()).strip("-") or "player"
+    return "win." + slug, seg
+
+
+def parse_gsmtc_json(raw_json):
+    text = (raw_json or "").strip()
+    if not text:
+        return []
+    try:
+        data = json.loads(text)
+    except ValueError as e:
+        raise ReadError("invalid GSMTC JSON: %s" % e)
+    if isinstance(data, dict):
+        data = [data]
+    if not isinstance(data, list):
+        return []
+    players = []
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        app_id = item.get("app_id") or item.get("AppId") or ""
+        bname, label = windows_app_info(app_id)
+        status = str(item.get("status") or "").strip()
+        if status.lower() == "closed":
+            status = "Stopped"
+        meta = {}
+        title = item.get("title")
+        if title:
+            meta["xesam:title"] = str(title)
+        artist = item.get("artist")
+        if artist:
+            meta["xesam:artist"] = [str(artist)] if isinstance(artist, str) else artist
+        album = item.get("album")
+        if album:
+            meta["xesam:album"] = str(album)
+        length_us = _as_int(item.get("length_us"))
+        if length_us is not None and length_us > 0:
+            meta["mpris:length"] = length_us
+        props = {"PlaybackStatus": status, "Metadata": meta}
+        pos_us = _as_int(item.get("position_us"))
+        if pos_us is not None and pos_us >= 0:
+            props["Position"] = pos_us
+        players.append(Player(bname, props, identity=label))
+    return players
+
+
+def query_windows_players():
+    exe = shutil.which("powershell.exe") or shutil.which("powershell") or "powershell.exe"
+    kwargs = {}
+    no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    if no_win:
+        kwargs["creationflags"] = no_win
+    try:
+        p = subprocess.run(
+            [exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+             "-Command", _WINDOWS_GSMTC_PS],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=TIMEOUT_SEC + 1,
+            **kwargs,
+        )
+    except subprocess.TimeoutExpired:
+        raise ReadError("powershell.exe timed out")
+    except OSError as e:
+        raise ReadError(str(e))
+    out = p.stdout.decode("utf-8", "replace")
+    err = p.stderr.decode("utf-8", "replace").strip()
+    if p.returncode != 0 and not out.strip():
+        raise ReadError(err or "powershell.exe failed")
+    return parse_gsmtc_json(out)
 
 
 class Player:
@@ -512,7 +655,9 @@ class Player:
 
 
 def query_players():
-    """Return Player objects for every MPRIS2 name that answers."""
+    """Return Player objects for every detected player (MPRIS2 on Linux, GSMTC on Windows)."""
+    if sys.platform == "win32" and _backend is None:
+        return query_windows_players()
     backend = get_backend()
     players = []
     for name in backend.list_names():

@@ -1,6 +1,7 @@
 """Unit tests for now_playing.py.  Run: python3 tests/test_now_playing.py"""
 
 import importlib.util
+import json
 import os
 import sys
 import types
@@ -8,6 +9,8 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "now_playing.py")  # repo root
+if not os.path.exists(SCRIPT):
+    SCRIPT = os.path.join(HERE, "..", "scripts", "now_playing.py")
 if not os.path.exists(SCRIPT):
     SCRIPT = os.path.join(HERE, "now_playing.py")
 spec = importlib.util.spec_from_file_location("now_playing", SCRIPT)
@@ -521,6 +524,84 @@ class CommandTests(unittest.TestCase):
                    "hook_print", "hook_server", "hook_timer", "get_info",
                    "emit_print", "unhook", "nickcmp", "EAT_NONE"}
         self.assertTrue(used <= allowed, used - allowed)
+
+
+
+
+class TestWindowsGsmtc(unittest.TestCase):
+    def test_windows_app_info_mapping(self):
+        self.assertEqual(np.windows_app_info("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"),
+                         ("win.spotify", "Spotify"))
+        self.assertEqual(np.windows_app_info("vlc.exe"), ("win.vlc", "VLC"))
+        self.assertEqual(np.windows_app_info("C:\\Program Files\\Winamp\\winamp.exe"),
+                         ("win.winamp", "Winamp"))
+        self.assertEqual(np.windows_app_info("chrome.exe"), ("win.chrome", "Chrome"))
+        self.assertEqual(np.windows_app_info("msedge.exe"), ("win.msedge", "Edge"))
+        self.assertEqual(np.windows_app_info("firefox.exe"), ("win.firefox", "Firefox"))
+        self.assertEqual(np.windows_app_info("MusicBee.exe"), ("win.musicbee", "MusicBee"))
+        self.assertEqual(np.windows_app_info("foobar2000.exe"), ("win.foobar2000", "foobar2000"))
+        self.assertEqual(np.windows_app_info("AppleInc.AppleMusicWin_nzyj5cx40ttqa!App"),
+                         ("win.apple-music", "Apple Music"))
+        self.assertEqual(np.windows_app_info("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic"),
+                         ("win.windows-media-player", "Windows Media Player"))
+        self.assertEqual(np.windows_app_info("CustomPlayer.exe"),
+                         ("win.customplayer", "CustomPlayer"))
+
+    def test_parse_gsmtc_json_array_and_ranking(self):
+        raw = json.dumps([
+            {
+                "app_id": "chrome.exe",
+                "status": "Playing",
+                "title": "YouTube Video",
+                "artist": "Channel",
+                "position_us": 10000000,
+                "length_us": 100000000,
+            },
+            {
+                "app_id": "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify",
+                "status": "Playing",
+                "title": "Track One",
+                "artist": "Artist One",
+                "album": "Album",
+                "position_us": 60000000,
+                "length_us": 240000000,
+            },
+            {
+                "app_id": "winamp.exe",
+                "status": "Paused",
+                "title": "Winamp Song",
+                "artist": "DJ",
+                "position_us": 5000000,
+                "length_us": 180000000,
+            },
+        ])
+        players = np.parse_gsmtc_json(raw)
+        self.assertEqual(len(players), 3)
+        chosen = np.pick_player(players)
+        self.assertEqual(chosen.label, "Spotify")
+        line, prob = np.build_line(chosen.props, color=False, label=chosen.label)
+        self.assertIsNone(prob)
+        self.assertIn("[Spotify] Artist One - Track One", line)
+        self.assertIn("01:00/04:00", line)
+        hits = np.match_players(players, "winamp")
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].label, "Winamp")
+        self.assertTrue(np.is_winamp(hits[0].bus_name))
+        self.assertTrue(np.is_browser(players[0].bus_name))
+
+    def test_parse_gsmtc_json_single_dict_and_empty(self):
+        raw = json.dumps({
+            "app_id": "vlc.exe",
+            "status": "Closed",
+            "title": "Clip",
+            "artist": "",
+        })
+        players = np.parse_gsmtc_json(raw)
+        self.assertEqual(len(players), 1)
+        self.assertEqual(players[0].status, "Stopped")
+        self.assertEqual(np.parse_gsmtc_json(""), [])
+        with self.assertRaises(np.ReadError):
+            np.parse_gsmtc_json("{not json")
 
 
 if __name__ == "__main__":
