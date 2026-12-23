@@ -4,7 +4,7 @@ After=graphical-session.target dbus.service
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 %h/mpris-now-playing/thelounge/mpris_np_bridge.py
+ExecStart=/usr/bin/python3 %h/irc-now-playing/thelounge/mpris_np_bridge.py
 Restart=always
 RestartSec=5
 

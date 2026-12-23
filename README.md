@@ -1,4 +1,4 @@
-# mpris-now-playing
+# irc-now-playing
 
 A zero-dependency **"Now Playing"** (`/np`) plugin for **[NUchat](https://github.com/lord3nd3r/NUchat)** and **[HexChat](https://github.com/hexchat/hexchat)** (Linux MPRIS2 & Windows 10/11 GSMTC), plus a multi-device **[The Lounge](https://thelounge.chat/)** plugin with bridges for Linux, Windows, Android, and iOS.
 
@@ -133,14 +133,14 @@ Run `/np list` to see what is detected and how it is ranked.
 Download the script (same file for both clients):
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/lord3nd3r/mpris-now-playing/main/now_playing.py
+curl -fsSLO https://raw.githubusercontent.com/lord3nd3r/irc-now-playing/main/now_playing.py
 ```
 
 Or clone the repository:
 
 ```bash
-git clone https://github.com/lord3nd3r/mpris-now-playing.git
-cd mpris-now-playing
+git clone https://github.com/lord3nd3r/irc-now-playing.git
+cd irc-now-playing
 ```
 
 ### NUchat
@@ -157,7 +157,7 @@ Scripts in that folder are loaded automatically when NUchat starts. You can also
 One-liner:
 
 ```bash
-mkdir -p ~/.config/NUchat/scripts && curl -fsSL -o ~/.config/NUchat/scripts/now_playing.py https://raw.githubusercontent.com/lord3nd3r/mpris-now-playing/main/now_playing.py
+mkdir -p ~/.config/NUchat/scripts && curl -fsSL -o ~/.config/NUchat/scripts/now_playing.py https://raw.githubusercontent.com/lord3nd3r/irc-now-playing/main/now_playing.py
 ```
 
 ### HexChat
@@ -174,7 +174,7 @@ Addons in that folder are loaded automatically when HexChat starts. You can also
 One-liner:
 
 ```bash
-mkdir -p ~/.config/hexchat/addons && curl -fsSL -o ~/.config/hexchat/addons/now_playing.py https://raw.githubusercontent.com/lord3nd3r/mpris-now-playing/main/now_playing.py
+mkdir -p ~/.config/hexchat/addons && curl -fsSL -o ~/.config/hexchat/addons/now_playing.py https://raw.githubusercontent.com/lord3nd3r/irc-now-playing/main/now_playing.py
 ```
 
 When the script loads you will see:
